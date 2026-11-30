@@ -618,3 +618,136 @@ def test_oblique_shaped_identity_loses_to_standard_inversion():
     for observed, case in [("Гмирю", "accusative"), ("Гмирею", "ablative")]:
         result = to_nominative(family_name=observed, gender="masculine", case=case)
         assert result["family_name"] == "Гмиря", observed
+
+@pytest.mark.parametrize("case", [None, "dative"])
+@pytest.mark.parametrize("family", ["ОЛЕЙНІЧЕНКУ", "ОЛЕЙНІЧЕНКОВІ"])
+def test_parallel_dative_endings_in_joint_row(family, case):
+    result = to_nominative(
+        family_name=family,
+        given_name="Віталію",
+        patronymic_name="Юрійовичу",
+        case=case,
+    )
+    assert result["family_name"] == "ОЛЕЙНІЧЕНКО"
+    assert result["given_name"] == "Віталій"
+    assert result["patronymic_name"] == "Юрійович"
+    assert result["gender"] == "masculine"
+
+
+@pytest.mark.parametrize(
+    "kind, observed, expected",
+    [
+        ("family_name", "ОЛЕЙНІЧЕНКОВІ", "олейніченко"),
+        ("given_name", "Ігореві", "ігор"),
+        ("given_name", "Федорові", "федір"),
+        ("patronymic_name", "Іллічеві", "ілліч"),
+    ],
+)
+def test_secondary_endings_are_standard_dative_readings(kind, observed, expected):
+    from shevchenko._inverse import field_candidates
+
+    for case in [None, "dative"]:
+        explained, alternate_only = field_candidates(observed, "masculine", kind, case)
+        assert "dative" in explained[expected]
+        assert expected not in alternate_only
+        result = to_nominative(**{kind: observed}, gender="masculine", case=case)
+        assert result[kind].lower() == expected
+
+
+def test_reported_secondary_ending_row():
+    result = to_nominative(
+        family_name="ОЛЕЙНІЧЕНКОВІ", given_name="Андрію", patronymic_name="Андрійовичу"
+    )
+    assert result["family_name"] == "ОЛЕЙНІЧЕНКО"
+    assert result["given_name"] == "Андрій"
+    assert result["patronymic_name"] == "Андрійович"
+    assert result["gender"] == "masculine"
+
+
+@pytest.mark.parametrize(
+    "family, expected",
+    [
+        ("Квітці-Олейніченкові", "Квітка-Олейніченко"),
+        ("Даль-Олейніченкові", "Даль-Олейніченко"),
+    ],
+)
+def test_parallel_endings_preserve_hyphenated_surname_rules(family, expected):
+    result = to_nominative(
+        family_name=family, given_name="Віталію", patronymic_name="Юрійовичу"
+    )
+    assert result["family_name"] == expected
+
+
+def test_mixed_hyphenated_endings_are_verified_independently():
+    from shevchenko._inverse import field_candidates
+
+    explained, alternate_only = field_candidates(
+        "ШЕВЧЕНКОВІ-Олейніченку", "masculine", "family_name", "dative"
+    )
+    candidate = "шевченко-олейніченко"
+    assert explained[candidate] == {"dative"}
+    assert candidate not in alternate_only
+    result = to_nominative(
+        given_name="Ігореві-Андрію", patronymic_name="Юрійовичу", case="dative"
+    )
+    assert result["given_name"] == "Ігор-Андрій"
+
+
+def test_secondary_ending_of_lower_priority_rule_remains_alternate():
+    from shevchenko._inverse import field_candidates
+
+    explained, alternate_only = field_candidates(
+        "Завгороднієві", "masculine", "family_name", "dative"
+    )
+    assert explained["завгородній"] == {"dative"}
+    assert "завгородній" in alternate_only
+
+
+@pytest.mark.parametrize(
+    "first_entry",
+    [
+        {"0": {"action": "replace", "value": "ові"}},  # too long
+        {"0": {"action": "replace", "value": "і"}},  # replace mismatch
+        {"0": {"action": "append", "value": "і"}},  # append mismatch
+    ],
+)
+def test_failed_command_entry_does_not_skip_later_entries(first_entry):
+    from shevchenko._inverse import _rule_candidates
+
+    rule = {
+        "pattern": {"find": "ко$", "modify": "(.{1})$"},
+        "grammaticalCases": {
+            "dative": [first_entry, {"0": {"action": "replace", "value": "у"}}]
+        },
+    }
+    assert set(_rule_candidates(rule, "dative", "ку")) == {"ко"}
+
+
+@pytest.mark.parametrize(
+    "given, patronymic",
+    [("Олені", "Іванівні"), ("Олена", "Іванівна")],
+)
+def test_ko_surname_stays_indeclinable_for_feminine_names(given, patronymic):
+    result = to_nominative(
+        family_name="ОЛЕЙНІЧЕНКО", given_name=given, patronymic_name=patronymic
+    )
+    assert result["family_name"] == "ОЛЕЙНІЧЕНКО"
+    assert result["given_name"] == "Олена"
+    assert result["patronymic_name"] == "Іванівна"
+    assert result["gender"] == "feminine"
+
+
+def test_parallel_endings_keep_public_forward_preference():
+    assert shevchenko.in_dative(
+        family_name="ОЛЕЙНІЧЕНКО", given_name="Віталій", patronymic_name="Юрійович"
+    ) == {
+        "family_name": "ОЛЕЙНІЧЕНКУ",
+        "given_name": "Віталію",
+        "patronymic_name": "Юрійовичу",
+    }
+    assert shevchenko.in_dative(given_name="Ігор", gender="masculine") == {
+        "given_name": "Ігорю"
+    }
+    assert shevchenko.in_locative(family_name="ОЛЕЙНІЧЕНКО", gender="masculine") == {
+        "family_name": "ОЛЕЙНІЧЕНКОВІ"
+    }

@@ -32,12 +32,12 @@ def _load_rules():
 _RULES = _load_rules()
 
 
-def _apply_rule(rule, word, case):
+def _apply_rule(rule, word, case, entry_index=0):
     # Cases with no commands are omitted from the data entirely (word unchanged).
     commands = rule["grammaticalCases"].get(case)
     if not commands:
         return word
-    commands_by_group = commands[0]
+    commands_by_group = commands[entry_index]
     modify = _compile(rule["pattern"]["modify"])
 
     def replace(match):
@@ -54,6 +54,13 @@ def _apply_rule(rule, word, case):
         return "".join(parts)
 
     return copy_letter_case(word, modify.sub(replace, word))
+
+
+def _rule_forms(rule, word, case):
+    """Yield every allowed form of a rule, with the preferred form first."""
+    entries = rule["grammaticalCases"].get(case)
+    for index in range(len(entries) if entries else 1):
+        yield _apply_rule(rule, word, case, index)
 
 
 def find_rule(word, gender, word_class=None, application_type=None, strict=False):

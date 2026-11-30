@@ -10,9 +10,14 @@ in which every claim was adversarially verified against primary sources
 The inverter never guesses: candidates are **generated** by mechanically
 undoing the replace/append commands of the 99 forward declension rules, then
 **verified** by declining each candidate forward through the real engine and
-comparing with the observed word, so a returned nominative round-trips
-exactly: `in_case(case, to_nominative(x)) == x` for the explaining case. The
-forward engine acts as the oracle; the research confirmed this
+comparing with the observed word. Reverse verification accepts **any valid
+forward form of the selected rule**, including secondary endings (for example,
+both dative Шевченку and Шевченкові). These are standard readings, not variant
+paradigms. Each hyphenated part is verified independently, preserving the
+forward surname rules for monosyllabic first parts. The public forward API
+continues to return **one preferred form** (the first entry), so re-declining
+a recovered nominative through that API may give a different valid ending.
+The forward rules act as the oracle; the research confirmed this
 generate-and-validate architecture is the only sound one, since shevchenko-js
 (and this port) expose no inverse and the alternations are not phonologically
 invertible.
@@ -139,9 +144,14 @@ Applied in order after candidate verification:
    standard). The identity reading sits between the two at equal shape
    plausibility: a variant paradigm is a recovery mechanism, never evidence
    against a plausible nominative already in front of us.
-6. **Forward-rule priority** as the final morphological tiebreak (a candidate
-   explained by a lexically-restricted alternation rule beats one explained
-   by the generic paradigm — Батозі → Батіг over Батога).
+6. **Preferred-form reading**, then **forward-rule priority**, as the final
+   morphological tiebreaks. At equal shape and reading tier, a candidate whose
+   selected rule produces the observed ending as its preferred form wins over
+   one using a secondary ending (Сковороді → Сковорода over Сковорід). Both
+   remain standard readings. Like the other morphology priors, this compares
+   the final part of a hyphenated name. Forward-rule priority then decides
+   (a candidate explained by a lexically-restricted alternation rule beats
+   one explained by the generic paradigm — Батозі → Батіг over Батога).
 7. **Phonotactic filter**: enumeration artifacts containing impossible
    sequences (ьи, vowel+ь, ь+hard vowel (ьа/ьу/ье — real words spell these
    ья/ью/ьє), ьй outside -ьйо- (мільйон), consonant+й outside -йо- clusters
